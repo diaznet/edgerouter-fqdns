@@ -49,6 +49,7 @@
 """
 
 import sys
+import re
 import socket
 import argparse
 import logging
@@ -94,9 +95,13 @@ logging.debug('Set prefix to %s.' % prefix)
 desc_commands = args.in_desc.strip()
 addr_commands = args.in_addr.strip()
 
-# We're missing the newlines, adding them back, then split into a list of lines
-lstLinesDesc = desc_commands.replace(" set", "\nset").split("\n")
-lstLinesAddr = addr_commands.replace(" set", "\nset").split("\n")
+# The wrapper hands us one command per line, but when the script is called by
+# hand the commands may all sit on a single line. Split on the whitespace that
+# starts a new command, matching on the whole command prefix: splitting on ' set'
+# alone would cut a description in half at an FQDN such as 'setup.example.com'.
+cmd_boundary = re.compile(r'\s+(?=set firewall group )')
+lstLinesDesc = [cmd for cmd in cmd_boundary.split(desc_commands) if cmd]
+lstLinesAddr = [cmd for cmd in cmd_boundary.split(addr_commands) if cmd]
 
 logging.debug('Loaded descriptions: ')
 for dbg_line in lstLinesDesc:
