@@ -140,6 +140,7 @@ for lstCmdDesc in lstLinesDesc:
                 continue
             for ip in get_hostnames(fqdn):
                 if ip and (group, ip) not in outCmd:
+                    logging.debug('outCmd += (\'%s\', \'%s\')' % (group, ip))
                     outCmd.append((group, ip))
 
 ###
