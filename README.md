@@ -1,4 +1,4 @@
-Support multiple comma-separated FQDNs per address group
+# Support multiple comma-separated FQDNs per address group
 
 
 This change allows a single address-group to resolve several FQDNs, so one firewall rule can cover many hosts instead of needing one group and one rule per FQDN.
