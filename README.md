@@ -1,3 +1,29 @@
+Support multiple comma-separated FQDNs per address group
+
+
+This change allows a single address-group to resolve several FQDNs, so one firewall rule can cover many hosts instead of needing one group and one rule per FQDN.
+
+Example:
+set firewall group address-group FQDN-Debian description FQDN-deb.debian.org,security.debian.org
+
+Changes:
+
+Split the description value on commas and resolve each FQDN
+
+Strip surrounding quotes from the description, in case EdgeOS quotes it
+
+Deduplicate (group, IP) pairs when several FQDNs resolve to the same IP, so the add/delete comparison works correctly
+
+Fully backward compatible: existing single-FQDN groups work unchanged.
+Tested in a lab on EdgeRouter X, EdgeOS v3.0.1
+
+
+
+
+
+
+
+
 # EdgeRouter FQDNs
 FQDN script for Ubiquiti EdgeRouter.
 
