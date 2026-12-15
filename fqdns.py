@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-    fqdns.py - v0.2.1
+    fqdns.py - v0.3.0
 
         usage: fqdns.py [-h] [--prefix PREFIX] in-desc in-addr
 
@@ -130,14 +130,18 @@ for idx,line in enumerate(lstLinesAddr, start=0):
 ### First we're going to resolve all our FQDNS
 ### 
 # Loop through the list, through the words
+###### EDIT DESRO.CA (desrodotca) w/Perplexity Computer allowing for single-address group to resolve several FQDNs
 for lstCmdDesc in lstLinesDesc:
-    # Description value is at index pos_txt_description, and should start with prefix
-    if lstCmdDesc[pos_txt_description].startswith(prefix):
-        # Get a list of IP from the hostname, obtained from description value
-        for ip in get_hostnames(lstCmdDesc[pos_txt_description][len(prefix):]):
-            if ip:
-                logging.debug('outCmd += (\'%s\', \'%s\')' % (lstCmdDesc[pos_group_name], ip))
-                outCmd.append((lstCmdDesc[pos_group_name], ip))
+    desc = lstCmdDesc[pos_txt_description].strip("'\"")
+    if desc.startswith(prefix):
+        group = lstCmdDesc[pos_group_name]
+        for fqdn in desc[len(prefix):].split(','):
+            fqdn = fqdn.strip()
+            if not fqdn:
+                continue
+            for ip in get_hostnames(fqdn):
+                if ip and (group, ip) not in outCmd:
+                    outCmd.append((group, ip))
 
 ###
 ### Then we're going to compare with what's already in the addresses
