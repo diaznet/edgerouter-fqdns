@@ -67,11 +67,9 @@ Example after 1st run of the script:
 
 You can list several FQDNs in the same description, separated by commas (no spaces). All resolved IPs are added to the same Firewall Address Group, so a single firewall rule can cover several hosts:
 
-set firewall group address-group FQDN-Debian description FQDN-deb.debian.org,security.debian.org,ftp.ca.debian.org
+    set firewall group address-group FQDN-Debian description FQDN-deb.debian.org,security.debian.org,ftp.ca.debian.org
 
 Groups with a single FQDN keep working as before.
-
-
 
 This object will then be available for you to create a new firewall rule in EdgeRouter OS.
 Example below creates a new Firewall rule 42 in Ruleset "Servers_Lan_In"
