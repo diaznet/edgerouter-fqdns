@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 """
-    fqdns.py - v0.2.1
+    fqdns.py - v0.3.0
 
         usage: fqdns.py [-h] [--prefix PREFIX] in-desc in-addr
 
@@ -49,6 +49,7 @@
 """
 
 import sys
+import re
 import socket
 import argparse
 import logging
@@ -94,9 +95,13 @@ logging.debug('Set prefix to %s.' % prefix)
 desc_commands = args.in_desc.strip()
 addr_commands = args.in_addr.strip()
 
-# We're missing the newlines, adding them back, then split into a list of lines
-lstLinesDesc = desc_commands.replace(" set", "\nset").split("\n")
-lstLinesAddr = addr_commands.replace(" set", "\nset").split("\n")
+# The wrapper hands us one command per line, but when the script is called by
+# hand the commands may all sit on a single line. Split on the whitespace that
+# starts a new command, matching on the whole command prefix: splitting on ' set'
+# alone would cut a description in half at an FQDN such as 'setup.example.com'.
+cmd_boundary = re.compile(r'\s+(?=set firewall group )')
+lstLinesDesc = [cmd for cmd in cmd_boundary.split(desc_commands) if cmd]
+lstLinesAddr = [cmd for cmd in cmd_boundary.split(addr_commands) if cmd]
 
 logging.debug('Loaded descriptions: ')
 for dbg_line in lstLinesDesc:
@@ -117,6 +122,12 @@ pos_txt_address = 6
 
 outCmd = []
 outDelCmd = []
+# (group_name, ip) pairs already queued, used to de-duplicate when several
+# FQDNs of the same group resolve to the same address.
+seen = set()
+# Groups having at least one FQDN that could not be resolved on this run.
+# Their existing addresses are left untouched, see below.
+unresolved = set()
 
 # Loop through the list of description lines
 for idx,line in enumerate(lstLinesDesc, start=0):
@@ -131,13 +142,36 @@ for idx,line in enumerate(lstLinesAddr, start=0):
 ### 
 # Loop through the list, through the words
 for lstCmdDesc in lstLinesDesc:
-    # Description value is at index pos_txt_description, and should start with prefix
-    if lstCmdDesc[pos_txt_description].startswith(prefix):
+    # Skip blank or malformed lines, such as an empty configuration or a
+    # 'description' keyword without any value. Both would be short lists.
+    if len(lstCmdDesc) <= pos_txt_description:
+        continue
+    group = lstCmdDesc[pos_group_name]
+    # The description may be quoted by EdgeOS and may contain spaces, in which
+    # case it spans several whitespace-separated words. Rejoin everything from
+    # pos_txt_description onwards, then drop the surrounding quotes.
+    desc = ' '.join(lstCmdDesc[pos_txt_description:]).strip('\'"')
+    # Description value should start with prefix
+    if not desc.startswith(prefix):
+        continue
+    # A description may hold several comma-separated FQDNs
+    for fqdn in desc[len(prefix):].split(','):
+        fqdn = fqdn.strip()
+        if not fqdn:
+            continue
         # Get a list of IP from the hostname, obtained from description value
-        for ip in get_hostnames(lstCmdDesc[pos_txt_description][len(prefix):]):
-            if ip:
-                logging.debug('outCmd += (\'%s\', \'%s\')' % (lstCmdDesc[pos_group_name], ip))
-                outCmd.append((lstCmdDesc[pos_group_name], ip))
+        ip_list = get_hostnames(fqdn)
+        if not ip_list:
+            # Resolution failed. Remember the group so we do not delete the
+            # addresses it already holds just because DNS hiccuped on this run.
+            logging.warning('Could not resolve %s, keeping existing addresses of group %s.' % (fqdn, group))
+            unresolved.add(group)
+            continue
+        for ip in ip_list:
+            if ip and (group, ip) not in seen:
+                seen.add((group, ip))
+                logging.debug('outCmd += (\'%s\', \'%s\')' % (group, ip))
+                outCmd.append((group, ip))
 
 ###
 ### Then we're going to compare with what's already in the addresses
@@ -145,6 +179,9 @@ for lstCmdDesc in lstLinesDesc:
 # Loop through the list, through the words
 if not lstLinesAddr == [[]]:
     for lstCmdAddr in lstLinesAddr:
+        # Skip blank or malformed lines
+        if len(lstCmdAddr) <= pos_txt_address:
+            continue
         # Check if we found an IP address
         ip = lstCmdAddr[pos_txt_address]
         group_name = lstCmdAddr[pos_group_name]
@@ -158,8 +195,13 @@ if not lstLinesAddr == [[]]:
                     match = True
                     logging.debug('outCmd -= (\'%s\', \'%s\')' % (cmdLine[0], cmdLine[1]))
                     outCmd.remove((cmdLine[0],cmdLine[1]))
-            # Didn't find this IP anywhere in the new list, we will have to remove it.
-            if match == False:
+                    # Stop iterating: removing from outCmd while looping over it
+                    # would skip the following entry.
+                    break
+            # Didn't find this IP anywhere in the new list, we will have to remove it,
+            # unless one of the group's FQDNs failed to resolve: in that case we have
+            # no trustworthy picture of the group, so we leave its addresses alone.
+            if match == False and group_name not in unresolved:
                 logging.debug('outDelCmd += (\'%s\', \'%s\')' % (lstCmdAddr[pos_group_name], ip))
                 outDelCmd.append((lstCmdAddr[pos_group_name], ip))
         except socket.error:

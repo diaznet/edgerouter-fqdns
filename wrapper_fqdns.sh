@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# wrapper_fqdns.sh - v0.2.1
+# wrapper_fqdns.sh - v0.3.0
 # Can be called from CLI or from EdgeOS scheduler. See README.md for more infos.
 
 # Absolute path to this script
