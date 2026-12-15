@@ -130,7 +130,6 @@ for idx,line in enumerate(lstLinesAddr, start=0):
 ### First we're going to resolve all our FQDNS
 ### 
 # Loop through the list, through the words
-###### EDIT DESRO.CA (desrodotca) w/Perplexity Computer allowing for single-address group to resolve several FQDNs
 for lstCmdDesc in lstLinesDesc:
     desc = lstCmdDesc[pos_txt_description].strip("'\"")
     if desc.startswith(prefix):
