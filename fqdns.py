@@ -117,6 +117,12 @@ pos_txt_address = 6
 
 outCmd = []
 outDelCmd = []
+# (group_name, ip) pairs already queued, used to de-duplicate when several
+# FQDNs of the same group resolve to the same address.
+seen = set()
+# Groups having at least one FQDN that could not be resolved on this run.
+# Their existing addresses are left untouched, see below.
+unresolved = set()
 
 # Loop through the list of description lines
 for idx,line in enumerate(lstLinesDesc, start=0):
@@ -131,17 +137,36 @@ for idx,line in enumerate(lstLinesAddr, start=0):
 ### 
 # Loop through the list, through the words
 for lstCmdDesc in lstLinesDesc:
-    desc = lstCmdDesc[pos_txt_description].strip("'\"")
-    if desc.startswith(prefix):
-        group = lstCmdDesc[pos_group_name]
-        for fqdn in desc[len(prefix):].split(','):
-            fqdn = fqdn.strip()
-            if not fqdn:
-                continue
-            for ip in get_hostnames(fqdn):
-                if ip and (group, ip) not in outCmd:
-                    logging.debug('outCmd += (\'%s\', \'%s\')' % (group, ip))
-                    outCmd.append((group, ip))
+    # Skip blank or malformed lines, such as an empty configuration or a
+    # 'description' keyword without any value. Both would be short lists.
+    if len(lstCmdDesc) <= pos_txt_description:
+        continue
+    group = lstCmdDesc[pos_group_name]
+    # The description may be quoted by EdgeOS and may contain spaces, in which
+    # case it spans several whitespace-separated words. Rejoin everything from
+    # pos_txt_description onwards, then drop the surrounding quotes.
+    desc = ' '.join(lstCmdDesc[pos_txt_description:]).strip('\'"')
+    # Description value should start with prefix
+    if not desc.startswith(prefix):
+        continue
+    # A description may hold several comma-separated FQDNs
+    for fqdn in desc[len(prefix):].split(','):
+        fqdn = fqdn.strip()
+        if not fqdn:
+            continue
+        # Get a list of IP from the hostname, obtained from description value
+        ip_list = get_hostnames(fqdn)
+        if not ip_list:
+            # Resolution failed. Remember the group so we do not delete the
+            # addresses it already holds just because DNS hiccuped on this run.
+            logging.warning('Could not resolve %s, keeping existing addresses of group %s.' % (fqdn, group))
+            unresolved.add(group)
+            continue
+        for ip in ip_list:
+            if ip and (group, ip) not in seen:
+                seen.add((group, ip))
+                logging.debug('outCmd += (\'%s\', \'%s\')' % (group, ip))
+                outCmd.append((group, ip))
 
 ###
 ### Then we're going to compare with what's already in the addresses
@@ -149,6 +174,9 @@ for lstCmdDesc in lstLinesDesc:
 # Loop through the list, through the words
 if not lstLinesAddr == [[]]:
     for lstCmdAddr in lstLinesAddr:
+        # Skip blank or malformed lines
+        if len(lstCmdAddr) <= pos_txt_address:
+            continue
         # Check if we found an IP address
         ip = lstCmdAddr[pos_txt_address]
         group_name = lstCmdAddr[pos_group_name]
@@ -162,8 +190,13 @@ if not lstLinesAddr == [[]]:
                     match = True
                     logging.debug('outCmd -= (\'%s\', \'%s\')' % (cmdLine[0], cmdLine[1]))
                     outCmd.remove((cmdLine[0],cmdLine[1]))
-            # Didn't find this IP anywhere in the new list, we will have to remove it.
-            if match == False:
+                    # Stop iterating: removing from outCmd while looping over it
+                    # would skip the following entry.
+                    break
+            # Didn't find this IP anywhere in the new list, we will have to remove it,
+            # unless one of the group's FQDNs failed to resolve: in that case we have
+            # no trustworthy picture of the group, so we leave its addresses alone.
+            if match == False and group_name not in unresolved:
                 logging.debug('outDelCmd += (\'%s\', \'%s\')' % (lstCmdAddr[pos_group_name], ip))
                 outDelCmd.append((lstCmdAddr[pos_group_name], ip))
         except socket.error:

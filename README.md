@@ -65,11 +65,17 @@ Example after 1st run of the script:
 
 ## Multiple FQDNs per group (v0.3.0+)
 
-You can list several FQDNs in the same description, separated by commas (no spaces). All resolved IPs are added to the same Firewall Address Group, so a single firewall rule can cover several hosts:
+You can list several FQDNs in the same description, separated by commas. All resolved IPs are added to the same Firewall Address Group, so a single firewall rule can cover several hosts:
 
     set firewall group address-group FQDN-Debian description FQDN-deb.debian.org,security.debian.org,ftp.ca.debian.org
 
+Spaces after the commas are accepted. EdgeOS will quote the description for you when it contains spaces, and the script handles both forms:
+
+    set firewall group address-group FQDN-Debian description 'FQDN-deb.debian.org, security.debian.org'
+
 Groups with a single FQDN keep working as before.
+
+If one of the FQDNs of a group cannot be resolved, the script logs a warning and leaves that group's existing addresses untouched for this run, rather than deleting them. This avoids emptying a Firewall Address Group, and silently widening or breaking the rules built on it, because of a temporary DNS failure. The group is reconciled normally again on the next run that resolves successfully.
 
 This object will then be available for you to create a new firewall rule in EdgeRouter OS.
 Example below creates a new Firewall rule 42 in Ruleset "Servers_Lan_In"
